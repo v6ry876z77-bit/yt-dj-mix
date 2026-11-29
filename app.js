@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29e';
+const APP_VERSION = '2026-11-29f';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -1059,17 +1059,30 @@ $('#fAdd').addEventListener('click', async () => {
   flog('フォルダを選ぶ画面を開きます');
   try { h = await window.showDirectoryPicker({ id: 'ytdj-video', mode: 'read' }); flog('選ばれました: ' + h.name); }
   catch (err) { flog('フォルダ選択: ' + err.name); if (err.name !== 'AbortError') toast('フォルダを開けませんでした', 3000); return; }
-  const favs = await favList();
-  let fav = null;
-  for (const f of favs) { try { if (await f.handle.isSameEntry(h)) fav = f; } catch (e) { } }
-  if (fav) toast('このフォルダは登録済みです');
-  else {
-    const id = await favTx('readwrite', st => st.add({ name: h.name, handle: h }));
-    fav = { id, name: h.name, handle: h };
-    toast(`「${h.name}」をお気に入りに追加しました`, 2500);
-  }
-  S.lastFav = fav.id; save();
+  // 先に中身を表示する（お気に入りの登録で待たされても、一覧はすぐ出るように）
   openFolderHandle(h, true);
+  // 登録済みかを調べる。保存してあった古いフォルダ情報は、調べようとすると応答しなくなることがあるので、
+  // 1.5 秒で見切り、同じ名前なら新しく選んだフォルダ情報で置き換える
+  flog('お気に入りを確認中');
+  const favs = await withTO(favList(), 3000);
+  let fav = null, replace = false;
+  for (const f of (Array.isArray(favs) ? favs : [])) {
+    let same = false;
+    try { same = await withTO(f.handle.isSameEntry(h), 1500); } catch (e) { }
+    if (same === true) { fav = f; break; }
+    if (same === 'timeout' && f.name === h.name) { fav = f; replace = true; break; }
+  }
+  try {
+    if (fav && replace) { await withTO(favTx('readwrite', st => st.put({ id: fav.id, name: h.name, handle: h })), 3000); flog('お気に入りの情報を新しくしました'); }
+    else if (fav) flog('登録済みのフォルダです');
+    else {
+      const id = await withTO(favTx('readwrite', st => st.add({ name: h.name, handle: h })), 3000);
+      fav = { id, name: h.name, handle: h };
+      toast(`「${h.name}」をお気に入りに追加しました`, 2500); flog('お気に入りに追加しました');
+    }
+  } catch (err) { flog('お気に入りの保存でエラー: ' + err.name); }
+  if (fav && fav.id != null && fav.id !== 'timeout') { S.lastFav = fav.id; save(); }
+  renderFavs();
 });
 function openFileList(files, hasRoot) {
   flog(`今だけ開く: ${files.length} 個のファイル`);
