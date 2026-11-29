@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29c';
+const APP_VERSION = '2026-11-29d';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -881,6 +881,16 @@ function favDb() {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
+/* ファイルを開く流れの記録（タブレットで反応しない原因の調査用。ファイルタブの下に表示） */
+const fLogLines = [];
+function flog(msg) {
+  const t = new Date(); fLogLines.unshift(`${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')} ${msg}`);
+  fLogLines.length = Math.min(fLogLines.length, 10);
+  const el = $('#fLog'); if (el) el.textContent = fLogLines.join('\n');
+}
+window.addEventListener('error', e => flog('エラー: ' + (e.message || e.error)));
+window.addEventListener('unhandledrejection', e => flog('エラー: ' + ((e.reason && (e.reason.name + ' ' + e.reason.message)) || e.reason)));
+const withTO = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r('timeout'), ms))]);
 async function favTx(mode, fn) {
   const db = await favDb();
   return new Promise((res, rej) => {
@@ -904,6 +914,7 @@ async function renderFavs() {
 $('#favs').addEventListener('click', async e => {
   const li = e.target.closest('li[data-fi]'); if (!li) return;
   const f = favCache[+li.dataset.fi];
+  flog(`「${f.name}」が押されました`);
   if (e.target.hasAttribute('data-del')) {
     if (confirm(`お気に入りから「${f.name}」を外しますか？`)) { await favTx('readwrite', st => st.delete(f.id)); renderFavs(); }
     return;
@@ -914,14 +925,16 @@ $('#favs').addEventListener('click', async e => {
 async function openFav(f, scroll) {
   const st = msg => { const el = $('#fGateSt'); if (el) el.textContent = msg; };
   try {
-    st('許可を確認しています…');
-    let p = await f.handle.queryPermission({ mode: 'read' });
+    st('許可を確認しています…'); flog('許可を確認中');
+    let p = await withTO(f.handle.queryPermission({ mode: 'read' }), 3000); flog('許可の状態: ' + p);
+    if (p === 'timeout') p = 'prompt';
     if (p !== 'granted') {
       // 全画面のままだと Chrome の許可の画面が出ないことがあるので、先に全画面をやめる
       if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) { } }
       st('Chrome に許可を求めています…（画面が出たら「許可する」）');
       // 許可の画面が出ないまま待ち続けることがあるので、8 秒で見切って別の開き方を案内する
-      p = await Promise.race([f.handle.requestPermission({ mode: 'read' }), new Promise(r => setTimeout(() => r('timeout'), 8000))]);
+      flog('許可を求めます');
+      p = await withTO(f.handle.requestPermission({ mode: 'read' }), 8000); flog('許可の結果: ' + p);
     }
     if (p !== 'granted') {
       fx.gate = f; fx.gateDenied = true; renderFiles();
@@ -929,6 +942,7 @@ async function openFav(f, scroll) {
       return;
     }
   } catch (err) {
+    flog('許可でエラー: ' + err.name + ' ' + err.message);
     fx.gate = f; fx.gateDenied = true; renderFiles();
     st(`このフォルダを開けませんでした（${err.name || 'エラー'}）。下の「フォルダを選んで開く」を使ってください。`);
     return;
@@ -939,7 +953,8 @@ async function openFav(f, scroll) {
 
 async function openFolderHandle(h, scroll = true) {
   fx.gate = null; fx.gateDenied = false; fx.mode = 'handle'; fx.root = h; fx.rootName = h.name; fx.stack = []; fx.files = null;
-  await loadEntries(); renderFavs(); showFiles(scroll);
+  flog('フォルダの中身を読んでいます'); await withTO(loadEntries(), 10000); flog(`読み終わりました（${fx.entries.length} 件）`);
+  renderFavs(); showFiles(scroll); flog('一覧を表示しました（listMode=' + listMode + '）');
 }
 // 今いるフォルダの中身（フォルダ → 動画ファイルの順）
 async function loadEntries() {
@@ -1020,6 +1035,7 @@ async function openEntry(i, deckName) {
   window.scrollTo({ top: 0, behavior: 'smooth' }); // 読み込んだらデッキの位置へ戻る
 }
 $('#flist').addEventListener('click', async e => {
+  if (e.target.closest('#fGate')) flog('「表示する」が押されました');
   if (e.target.closest('#fGate')) { if (fx.gate) openFav(fx.gate, false); return; }
   if (e.target.closest('#fGatePick')) { $('#fAdd').click(); return; } // お気に入り追加と同じ流れ（登録済みならそのまま開く）
   if (e.target.closest('[data-up]')) { fx.stack.pop(); await loadEntries(); renderFiles(); return; }
@@ -1074,14 +1090,14 @@ $('#clinks').addEventListener('click', e => {
 renderCloudLinks();
 
 $('#segF').addEventListener('click', async () => {
-  setListMode('file'); await renderFavs(); renderFiles();
+  flog('ファイルタブ'); setListMode('file'); await withTO(renderFavs(), 4000); flog(`お気に入り ${favCache.length} 件`); renderFiles();
   // 前回開いていた登録フォルダの中身を、デッキA の下に表示しておく
   // すでに許可があればすぐ表示し、無ければ「表示する」ボタンを出す（タブを押したときに勝手に許可を求めると、
   // 許可の画面が出ないまま失敗して何も表示されないことがある）
   if (!fx.mode) {
     const f = favCache.find(x => x.id === S.lastFav) || favCache[0];
     if (f) {
-      let p = 'prompt'; try { p = await f.handle.queryPermission({ mode: 'read' }); } catch (err) { }
+      let p = 'prompt'; try { p = await withTO(f.handle.queryPermission({ mode: 'read' }), 3000); } catch (err) { flog('確認でエラー: ' + err.name); } flog('前回のフォルダの許可: ' + p);
       if (p === 'granted') openFav(f, false); else { fx.gate = f; renderFiles(); }
     }
   }
