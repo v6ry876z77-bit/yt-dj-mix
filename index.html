@@ -107,6 +107,8 @@ input.pit::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24
 body.bmini .deck[data-deck=B] input.pit::-webkit-slider-runnable-track{width:auto;height:8px;background:linear-gradient(to right,#4a5163 calc(50% - 1.5px),#e8eaf0 calc(50% - 1.5px),#e8eaf0 calc(50% + 1.5px),#4a5163 calc(50% + 1.5px))}
 body.bmini .deck[data-deck=B] input.pit::-webkit-slider-thumb{margin-left:0;margin-top:-9px}
 .hist{list-style:none;margin:0;padding:0;overflow-y:auto;max-height:340px;border:1px solid var(--line);border-radius:8px}
+/* 押して使う一覧は文字を選べないようにする（Chrome の「タップして検索」が先に反応して、押しても開かなくなるのを防ぐ） */
+.hist li,.frow,#fgPath,.crumb{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
 .hist li{display:flex;gap:4px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--line)}
 .hist li.sel{background:#2d3b52}
 .hist li .t{flex:1;min-width:0;font-size:13px}
@@ -310,7 +312,7 @@ body.bhide .frow button[data-to=B]{display:none}
 <div id="clipBar"><div class="hint">コピーした動画</div><div class="ct"></div>
   <div class="row"><button data-clip="A">A へ</button><button data-clip="B">B へ</button><button data-clip="hist">履歴へ</button><button data-clip="no">閉じる</button></div></div>
 <div id="toast"></div>
-<script src="app.js?v=2026-11-29b"></script>
+<script src="app.js?v=2026-11-29c"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

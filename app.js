@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29b';
+const APP_VERSION = '2026-11-29c';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
