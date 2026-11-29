@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29d';
+const APP_VERSION = '2026-11-29e';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -938,6 +938,7 @@ async function openFav(f, scroll) {
     }
     if (p !== 'granted') {
       fx.gate = f; fx.gateDenied = true; renderFiles();
+      $('#fileGrid').scrollIntoView({ behavior: 'smooth', block: 'start' });
       st(p === 'timeout' ? 'Chrome の許可の画面が出ませんでした。下の「フォルダを選んで開く」を使ってください。' : '許可されませんでした。下の「フォルダを選んで開く」を使ってください。');
       return;
     }
@@ -994,7 +995,11 @@ function renderFiles() {
     $('#flist').innerHTML = `<button id="fGate" class="gate"></button><div id="fGateSt" class="gst"></div>
       <div class="hint" style="padding:8px 2px">Chrome に「ファイルの表示とコピーを許可しますか？」と聞かれたら「許可する」を押してください（アプリを閉じるまでの間、1回だけです）。</div>
       ${fx.gateDenied ? `<button id="fGatePick" class="gate2"></button><div class="hint" style="padding:6px 2px">フォルダを選ぶ画面で、同じフォルダを選んで「このフォルダを使用」を押すと開きます。</div>` : ''}`;
-    if (fx.gateDenied) $('#fGatePick').textContent = `📂 フォルダを選んで開く（「${fx.gate.name}」を選ぶ）`;
+    if (fx.gateDenied) {
+      $('#fGatePick').textContent = `📂 フォルダを選んで開く（「${fx.gate.name}」を選ぶ）`;
+      $('#flist').insertAdjacentHTML('beforeend', '<button id="fGateList" class="gate2"></button><div class="hint" style="padding:6px 2px">上でも開けないときに使います。選んだフォルダは覚えません（アプリを閉じるまでの間だけ表示）。</div>');
+      $('#fGateList').textContent = '📂 今だけ開く（別の方法でフォルダを選ぶ）';
+    }
     $('#fGate').textContent = `📁「${fx.gate.name}」の動画一覧を表示する`;
     return;
   }
@@ -1037,7 +1042,8 @@ async function openEntry(i, deckName) {
 $('#flist').addEventListener('click', async e => {
   if (e.target.closest('#fGate')) flog('「表示する」が押されました');
   if (e.target.closest('#fGate')) { if (fx.gate) openFav(fx.gate, false); return; }
-  if (e.target.closest('#fGatePick')) { $('#fAdd').click(); return; } // お気に入り追加と同じ流れ（登録済みならそのまま開く）
+  if (e.target.closest('#fGatePick')) { flog('「フォルダを選んで開く」'); $('#fAdd').click(); return; }
+  if (e.target.closest('#fGateList')) { flog('「今だけ開く」'); $('#fDir').click(); return; } // お気に入り追加と同じ流れ（登録済みならそのまま開く）
   if (e.target.closest('[data-up]')) { fx.stack.pop(); await loadEntries(); renderFiles(); return; }
   const row = e.target.closest('.frow[data-ei]'); if (!row) return;
   openEntry(+row.dataset.ei, e.target.dataset.to);
@@ -1050,8 +1056,9 @@ $('#fgPath').addEventListener('click', async e => {
 $('#fAdd').addEventListener('click', async () => {
   if (!canKeepFolders) { $('#fDir').click(); return; } // 覚えられないブラウザでは、今だけ表示する
   let h;
-  try { h = await window.showDirectoryPicker({ id: 'ytdj-video', mode: 'read' }); }
-  catch (err) { if (err.name !== 'AbortError') toast('フォルダを開けませんでした', 3000); return; }
+  flog('フォルダを選ぶ画面を開きます');
+  try { h = await window.showDirectoryPicker({ id: 'ytdj-video', mode: 'read' }); flog('選ばれました: ' + h.name); }
+  catch (err) { flog('フォルダ選択: ' + err.name); if (err.name !== 'AbortError') toast('フォルダを開けませんでした', 3000); return; }
   const favs = await favList();
   let fav = null;
   for (const f of favs) { try { if (await f.handle.isSameEntry(h)) fav = f; } catch (e) { } }
@@ -1065,6 +1072,7 @@ $('#fAdd').addEventListener('click', async () => {
   openFolderHandle(h, true);
 });
 function openFileList(files, hasRoot) {
+  flog(`今だけ開く: ${files.length} 個のファイル`);
   if (!files.length) return;
   fx.mode = 'list'; fx.files = files; fx.hasRoot = hasRoot; fx.stack = []; fx.root = null;
   fx.rootName = hasRoot ? (files[0].webkitRelativePath || '').split('/')[0] || '選んだフォルダ' : '選んだファイル';

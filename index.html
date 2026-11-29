@@ -176,8 +176,8 @@ pre{background:#000;border-radius:8px;padding:8px;font-size:12px;max-height:160p
 #clipBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--ok);padding:10px 12px;border-radius:12px;z-index:55;display:none;width:min(560px,calc(100vw - 32px));box-shadow:0 6px 24px rgba(0,0,0,.6)}
 #clipBar .ct{font-weight:600;margin-bottom:8px}
 #clipBar .row>button{min-width:64px}
-#fGate,#fGatePick{width:100%;padding:14px;font-size:17px;font-weight:700}
-#fGatePick{margin-top:6px}
+#fGate,#fGatePick,#fGateList{width:100%;padding:14px;font-size:17px;font-weight:700}
+#fGatePick,#fGateList{margin-top:6px}
 #fGateSt{min-height:1.4em;padding:6px 2px;font-weight:700;color:var(--ok)}
 #tapHint{background:#5a4a00;color:#fff;text-align:center;padding:6px 12px;font-weight:700;cursor:pointer}
 /* 登録チャンネルの動画一覧（デッキA の下） */
@@ -313,7 +313,7 @@ body.bhide .frow button[data-to=B]{display:none}
 <div id="clipBar"><div class="hint">コピーした動画</div><div class="ct"></div>
   <div class="row"><button data-clip="A">A へ</button><button data-clip="B">B へ</button><button data-clip="hist">履歴へ</button><button data-clip="no">閉じる</button></div></div>
 <div id="toast"></div>
-<script src="app.js?v=2026-11-29d"></script>
+<script src="app.js?v=2026-11-29e"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>
