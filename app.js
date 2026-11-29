@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-24g';
+const APP_VERSION = '2026-11-29a';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -869,7 +869,7 @@ $('#segC').addEventListener('click', () => { setListMode('chan'); renderChan(); 
    お気に入りにできる。無いブラウザでは、毎回フォルダ／ファイルを選んでもらう。 */
 const canKeepFolders = 'showDirectoryPicker' in window;
 const VIDEO_EXT = /\.(mp4|m4v|webm|mkv|mov|3gp|avi|wmv|mpe?g|ts|ogv)$/i;
-const fx = { mode: null, rootName: '', root: null, stack: [], files: null, entries: [], sel: 0 };
+const fx = { gate: null, mode: null, rootName: '', root: null, stack: [], files: null, entries: [], sel: 0 };
 const sortName = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true });
 const fmtSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
 
@@ -915,14 +915,14 @@ async function openFav(f, scroll) {
   try {
     let p = await f.handle.queryPermission({ mode: 'read' });
     if (p !== 'granted') p = await f.handle.requestPermission({ mode: 'read' });
-    if (p !== 'granted') { toast('フォルダを読む許可がもらえませんでした'); return; }
+    if (p !== 'granted') { fx.gate = f; fx.gateDenied = true; renderFiles(); toast('許可されなかったので、動画の一覧を出せませんでした', 3500); return; }
   } catch (err) { toast('このフォルダを開けませんでした（移動・削除された可能性があります）', 4000); return; }
   S.lastFav = f.id; save();
   openFolderHandle(f.handle, scroll);
 }
 
 async function openFolderHandle(h, scroll = true) {
-  fx.mode = 'handle'; fx.root = h; fx.rootName = h.name; fx.stack = []; fx.files = null;
+  fx.gate = null; fx.gateDenied = false; fx.mode = 'handle'; fx.root = h; fx.rootName = h.name; fx.stack = []; fx.files = null;
   await loadEntries(); renderFavs(); showFiles(scroll);
 }
 // 今いるフォルダの中身（フォルダ → 動画ファイルの順）
@@ -956,8 +956,15 @@ async function loadEntries() {
 function showFiles(scroll = true) { setListMode('file'); renderFiles(); if (scroll) $('#fileGrid').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function renderFiles() {
   const sec = $('#fileGrid');
-  sec.hidden = listMode !== 'file' || !fx.mode;
+  sec.hidden = listMode !== 'file' || (!fx.mode && !fx.gate);
   if (sec.hidden) return;
+  if (!fx.mode) { // 前回のフォルダを開くには Chrome の許可が要る（タブを閉じると許可が消える）。押してもらって許可を求める
+    $('#fgPath').textContent = '📁 ' + fx.gate.name;
+    $('#flist').innerHTML = `<button id="fGate" class="gate"></button>
+      <div class="hint" style="padding:8px 2px">Chrome に「ファイルの表示とコピーを許可しますか？」と聞かれたら「許可する」を押してください（アプリを閉じるまでの間、1回だけです）。${fx.gateDenied ? '<br><b>聞かれずにこの表示に戻るとき</b>は、このアプリを閉じて（Chrome のタブも閉じて）開き直してから、もう一度押してください。' : ''}</div>`;
+    $('#fGate').textContent = `📁「${fx.gate.name}」の動画一覧を表示する`;
+    return;
+  }
   // パンくず: 登録フォルダから今いるフォルダまで。途中の名前を押すとその階層へ戻る
   const crumbs = [fx.rootName, ...fx.stack.map(s => s.name)];
   // 登録フォルダより上（内部ストレージ内のどこか）はブラウザの制限で分からないので「…」で示す
@@ -995,6 +1002,7 @@ async function openEntry(i, deckName) {
   window.scrollTo({ top: 0, behavior: 'smooth' }); // 読み込んだらデッキの位置へ戻る
 }
 $('#flist').addEventListener('click', async e => {
+  if (e.target.closest('#fGate')) { if (fx.gate) openFav(fx.gate, false); return; }
   if (e.target.closest('[data-up]')) { fx.stack.pop(); await loadEntries(); renderFiles(); return; }
   const row = e.target.closest('.frow[data-ei]'); if (!row) return;
   openEntry(+row.dataset.ei, e.target.dataset.to);
@@ -1049,7 +1057,15 @@ renderCloudLinks();
 $('#segF').addEventListener('click', async () => {
   setListMode('file'); await renderFavs(); renderFiles();
   // 前回開いていた登録フォルダの中身を、デッキA の下に表示しておく
-  if (!fx.mode && S.lastFav != null) { const f = favCache.find(x => x.id === S.lastFav); if (f) openFav(f, false); }
+  // すでに許可があればすぐ表示し、無ければ「表示する」ボタンを出す（タブを押したときに勝手に許可を求めると、
+  // 許可の画面が出ないまま失敗して何も表示されないことがある）
+  if (!fx.mode) {
+    const f = favCache.find(x => x.id === S.lastFav) || favCache[0];
+    if (f) {
+      let p = 'prompt'; try { p = await f.handle.queryPermission({ mode: 'read' }); } catch (err) { }
+      if (p === 'granted') openFav(f, false); else { fx.gate = f; renderFiles(); }
+    }
+  }
 });
 
 
