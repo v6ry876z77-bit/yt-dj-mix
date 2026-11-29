@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29g';
+const APP_VERSION = '2026-11-29h';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -1336,6 +1336,8 @@ function keyLabel(k) {
 async function initMidi() {
   if (!navigator.requestMIDIAccess) { setMidiStatus(false, 'このブラウザは MIDI 非対応です（Android 版 Chrome を使ってください）'); return; }
   try {
+    // 前の接続の受け口を外す（外さないと、探し直すたびに同じ信号が2回、3回と届くようになる）
+    if (midi) { try { midi.onstatechange = null; for (const i of midi.inputs.values()) i.onmidimessage = null; } catch (err) { } }
     midi = await navigator.requestMIDIAccess({ sysex: false });
     midi.onstatechange = () => bindInputs();
     midiDenied = false; $('#midiName').classList.remove('retry'); bindInputs(); // 見つからない場合は bindInputs が押せる表示に戻す
@@ -1406,7 +1408,21 @@ function bindInputs() {
 }
 function setMidiStatus(ok, text) { $('#midiDot').classList.toggle('ok', ok); $('#midiName').textContent = text; }
 
+// 同じ信号が別の受け口から重ねて届いたら1回分だけ使う（USB と Bluetooth の両方でつながっている場合や、
+// 接続をやり直して受け口が二重になった場合に、PLAY が2回押された扱いになって止まらなくなるのを防ぐ）
+const recentIn = [];
+function isDupMidi(e) {
+  if (!e.target) return false;
+  const sig = Array.from(e.data).join(','), ts = e.timeStamp || performance.now();
+  while (recentIn.length && ts - recentIn[0].ts > 60) recentIn.shift();
+  const dup = recentIn.some(r => r.sig === sig && r.src !== e.target);
+  if (!dup) recentIn.push({ sig, ts, src: e.target });
+  else if (!midiDupWarned) { midiDupWarned = true; monitorLines.unshift('（同じ信号が2つの受け口から届いたので、片方を無視しています）'); }
+  return dup;
+}
+let midiDupWarned = false;
 function onMidi(e) {
+  if (isDupMidi(e)) return;
   const [st, d1, d2 = 0] = e.data;
   const type = st & 0xF0, ch = st & 0x0F;
   let key, val;
