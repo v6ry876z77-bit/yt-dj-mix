@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29a';
+const APP_VERSION = '2026-11-29b';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -912,11 +912,27 @@ $('#favs').addEventListener('click', async e => {
 });
 // 登録フォルダを開く（前回の許可が切れていたら、もう一度許可をもらう。画面のタップが必要）
 async function openFav(f, scroll) {
+  const st = msg => { const el = $('#fGateSt'); if (el) el.textContent = msg; };
   try {
+    st('許可を確認しています…');
     let p = await f.handle.queryPermission({ mode: 'read' });
-    if (p !== 'granted') p = await f.handle.requestPermission({ mode: 'read' });
-    if (p !== 'granted') { fx.gate = f; fx.gateDenied = true; renderFiles(); toast('許可されなかったので、動画の一覧を出せませんでした', 3500); return; }
-  } catch (err) { toast('このフォルダを開けませんでした（移動・削除された可能性があります）', 4000); return; }
+    if (p !== 'granted') {
+      // 全画面のままだと Chrome の許可の画面が出ないことがあるので、先に全画面をやめる
+      if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) { } }
+      st('Chrome に許可を求めています…（画面が出たら「許可する」）');
+      // 許可の画面が出ないまま待ち続けることがあるので、8 秒で見切って別の開き方を案内する
+      p = await Promise.race([f.handle.requestPermission({ mode: 'read' }), new Promise(r => setTimeout(() => r('timeout'), 8000))]);
+    }
+    if (p !== 'granted') {
+      fx.gate = f; fx.gateDenied = true; renderFiles();
+      st(p === 'timeout' ? 'Chrome の許可の画面が出ませんでした。下の「フォルダを選んで開く」を使ってください。' : '許可されませんでした。下の「フォルダを選んで開く」を使ってください。');
+      return;
+    }
+  } catch (err) {
+    fx.gate = f; fx.gateDenied = true; renderFiles();
+    st(`このフォルダを開けませんでした（${err.name || 'エラー'}）。下の「フォルダを選んで開く」を使ってください。`);
+    return;
+  }
   S.lastFav = f.id; save();
   openFolderHandle(f.handle, scroll);
 }
@@ -960,8 +976,10 @@ function renderFiles() {
   if (sec.hidden) return;
   if (!fx.mode) { // 前回のフォルダを開くには Chrome の許可が要る（タブを閉じると許可が消える）。押してもらって許可を求める
     $('#fgPath').textContent = '📁 ' + fx.gate.name;
-    $('#flist').innerHTML = `<button id="fGate" class="gate"></button>
-      <div class="hint" style="padding:8px 2px">Chrome に「ファイルの表示とコピーを許可しますか？」と聞かれたら「許可する」を押してください（アプリを閉じるまでの間、1回だけです）。${fx.gateDenied ? '<br><b>聞かれずにこの表示に戻るとき</b>は、このアプリを閉じて（Chrome のタブも閉じて）開き直してから、もう一度押してください。' : ''}</div>`;
+    $('#flist').innerHTML = `<button id="fGate" class="gate"></button><div id="fGateSt" class="gst"></div>
+      <div class="hint" style="padding:8px 2px">Chrome に「ファイルの表示とコピーを許可しますか？」と聞かれたら「許可する」を押してください（アプリを閉じるまでの間、1回だけです）。</div>
+      ${fx.gateDenied ? `<button id="fGatePick" class="gate2"></button><div class="hint" style="padding:6px 2px">フォルダを選ぶ画面で、同じフォルダを選んで「このフォルダを使用」を押すと開きます。</div>` : ''}`;
+    if (fx.gateDenied) $('#fGatePick').textContent = `📂 フォルダを選んで開く（「${fx.gate.name}」を選ぶ）`;
     $('#fGate').textContent = `📁「${fx.gate.name}」の動画一覧を表示する`;
     return;
   }
@@ -1003,6 +1021,7 @@ async function openEntry(i, deckName) {
 }
 $('#flist').addEventListener('click', async e => {
   if (e.target.closest('#fGate')) { if (fx.gate) openFav(fx.gate, false); return; }
+  if (e.target.closest('#fGatePick')) { $('#fAdd').click(); return; } // お気に入り追加と同じ流れ（登録済みならそのまま開く）
   if (e.target.closest('[data-up]')) { fx.stack.pop(); await loadEntries(); renderFiles(); return; }
   const row = e.target.closest('.frow[data-ei]'); if (!row) return;
   openEntry(+row.dataset.ei, e.target.dataset.to);
