@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const STORE_KEY = 'ytdj.v1';
-const APP_VERSION = '2026-11-29f';
+const APP_VERSION = '2026-11-29g';
 const NCUES = 8;
 const DECK_NAMES = ['A', 'B'];
 
@@ -881,7 +881,7 @@ function favDb() {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
-/* ファイルを開く流れの記録（タブレットで反応しない原因の調査用。ファイルタブの下に表示） */
+/* ファイルを開く流れの記録（調査用。表示欄 #fLog は 2026-11-29g で外した。また調べるときは index.html に <pre id="fLog"> を戻す） */
 const fLogLines = [];
 function flog(msg) {
   const t = new Date(); fLogLines.unshift(`${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')} ${msg}`);
